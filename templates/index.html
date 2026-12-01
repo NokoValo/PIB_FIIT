@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>PIB - local authentication lab</title>
+<style>body{font:16px system-ui;max-width:850px;margin:2rem auto;padding:0 1rem}section{border:1px solid #ccc;padding:1rem;margin:1rem 0}button{margin:.3rem;padding:.4rem}input{padding:.4rem}pre{white-space:pre-wrap}img{max-width:250px}</style>
+<h1>PIB - local authentication lab</h1><p><b>Local research = demo only.</b> Origin: {{ origin }}; Secure cookie: {{ secure }}.</p>
+<section><h2>1. Create one lab account</h2><label>Username <input id="username"></label> <label>Password <input id="password" type="password" autocomplete="current-password"></label><br><button id="setup">Create account</button><button id="passwordLogin">Password step</button></section>
+<section><h2>2. TOTP enrollment and login</h2><p>Generate QR-code for authenticator:</p><button id="showQr">Show enrollment QR</button><br><img id="qr" alt="" hidden><br><label>Code <input id="code" inputmode="numeric" maxlength="6"></label> <button id="totp">Verify TOTP</button></section>
+<section><h2>3. Passkey (WebAuthn)</h2><p></p><button id="register">Register passkey</button><button id="passkeyLogin">Passkey login</button><button id="badOrigin">Try wrong expected origin</button><button id="badRp">Try invalid RP ID</button></section>
+<section><h2>4. Session</h2><button id="status">Status</button><button id="logout">Logout</button><p></p></section><pre id="output" role="status"></pre>
+<script src="/static/lab.js"></script></html>

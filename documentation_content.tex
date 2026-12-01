@@ -1,0 +1,96 @@
+% INTEGRATION: place after the existing Specification and before the bibliography.
+% Required packages in the main preamble: \usepackage{booktabs}, \usepackage{url}.
+% Replace TODO markers with YOUR OWN experimental observations and image references.
+% Existing source .tex was not provided; reconcile section numbering and citations.
+\section{Practical Implementation and Experimental Methodology}
+
+\subsection{Scope and research questions}
+The experimental part complements the specification by examining two authentication approaches in a controlled local web application: password plus TOTP and WebAuthn passkeys. The experiments address three questions: (1) how do validation windows and replay protection affect acceptance of TOTP codes; (2) how do browser RP ID checks and server origin checks behave in controlled negative cases; and (3) what protection and limitations do the chosen session cookie settings provide? The results apply only to the described testbed and do not constitute a general security certification.
+
+\subsection{Test environment and architecture}
+The testbed consists of a Python Flask server bound to the loopback interface, a Chromium-based browser, a local SQLite database and either a mobile TOTP authenticator or a WebAuthn-compatible authenticator. The server uses PyOTP to generate and verify one-time passwords and \texttt{py\_webauthn} to generate and verify WebAuthn ceremonies. The browser uses the native WebAuthn API. This differs from the initial proposal to use SimpleWebAuthn: the Python server library was chosen to keep the experimental backend in one language.
+
+The database stores a password hash, TOTP shared secret, the last accepted time-step counter, and registered WebAuthn credential IDs, public keys and signature counters. It does not store passkey private keys. The local TOTP secret is intentionally stored without encryption for simplicity. This, together with missing rate limiting and CSRF protection, makes the application unsuitable for production. Registration of a passkey after the password-only step is a lab simplification, not a recommended production enrollment policy.
+
+\noindent\textbf{Environment to record:} TODO: operating system, Python version, Flask/PyOTP/\texttt{webauthn} versions, browser and version, authenticator type, experiment date and time.
+
+\subsection{TOTP enrollment and verification}
+The user creates a test account and completes the password step. A QR code is generated from the TOTP provisioning URI and scanned into a mobile authenticator. The code submitted by the user is validated using a 30-second interval, six decimal digits and an allowed time-step window of one. A successful verification marks TOTP enrollment complete and creates an authenticated session. The QR code, provisioning URI, secret and live OTPs are sensitive and must not be published in screenshots or source repositories.
+
+\subsection{Experiment 1: clock drift and replay}
+\textbf{Method.} The reproducible script selects a fixed simulated server time on an interval boundary. It generates codes for offsets from $-3$ to $+3$ intervals and compares windows 0, 1 and 2, with three repetitions per combination. The script resets replay state before each drift trial. It records the observed and expected acceptance in CSV; no system clock is changed. The test covers 63 drift observations, plus replay, malformed-input and cookie-header cases. Code collisions are possible because the output has only six digits; unexpected collisions should be recorded and investigated.
+
+\textbf{Replay.} A baseline without tracking accepted counters and a protected variant are each given the same code twice. In the protected variant the database atomically accepts only a counter greater than the previously accepted one. This also rejects older codes after acceptance of a future time step. The real application uses the protected variant; the baseline is restricted to the experiment script.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Condition & Expected outcome & Observed outcome \\
+\midrule
+Window 0, offsets $-3$ to $+3$ & Only 0 accepted & TODO \\
+Window 1, offsets $-3$ to $+3$ & $-1,0,+1$ accepted & TODO \\
+Window 2, offsets $-3$ to $+3$ & $-2,\ldots,+2$ accepted & TODO \\
+Replay, baseline, 2 attempts & accept / accept & TODO \\
+Replay, counter tracking, 2 attempts & accept / reject & TODO \\
+Malformed code & reject & TODO \\
+\bottomrule
+\end{tabular}
+\caption{TOTP hypotheses and observations. Replace TODO values with the actual run and report repetitions.}
+\end{table}
+
+\noindent\textbf{Preliminary evaluation:} TODO: describe measured counts, unexpected results and relevant sanitized screenshot identifiers. A wider window increases tolerance to time-step mismatch but accepts more candidate time steps. The experiment does not itself quantify attack success or production performance. RFC 6238 describes TOTP and its security considerations (\url{https://www.rfc-editor.org/rfc/rfc6238}); PyOTP discusses replay prevention and secret confidentiality (\url{https://pyauth.github.io/pyotp/}).
+
+\subsection{Experiment 2: passkeys and relying-party binding}
+\textbf{Method.} A user registers a credential on \texttt{http://localhost:5000} after the password step. The server creates a fresh challenge and stores it temporarily. The browser and authenticator produce a registration response; the server verifies the challenge, origin and RP ID and stores the credential public key. After logout, an authentication ceremony produces an assertion that the server verifies against the stored public key, expected challenge, RP ID and origin. User verification is required. Challenges are single-use and expire in the single-process lab.
+
+A first negative test deliberately configures the server to expect a different origin for a valid locally generated assertion. A second test asks the browser to use an RP ID unrelated to the origin. These are distinct local checks, not a deployed phishing site and not proof that every phishing scenario is prevented. WebAuthn permits localhost as a special secure-context case, but HTTP traffic itself is not encrypted. The standard describes RP ID and origin verification (\url{https://www.w3.org/TR/webauthn-3/}); Python ceremony documentation describes expected checks (\url{https://duo-labs.github.io/py_webauthn/authentication.html}).
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Test & Expected & Observed \\
+\midrule
+Registration and login on localhost & success & TODO \\
+Wrong server-expected origin & rejection & TODO \\
+Invalid browser RP ID & rejection & TODO \\
+\bottomrule
+\end{tabular}
+\caption{Passkey test matrix. Record authenticator type and screenshot identifiers separately.}
+\end{table}
+\noindent\textbf{Preliminary evaluation:} TODO: include actual browser error, method, attempts and sanitized evidence. A virtual authenticator tests the protocol flow, not actual biometric recognition, secure hardware or synchronization.
+
+\subsection{Experiment 3: session cookies}
+\textbf{Method.} After authentication, inspect the \texttt{Set-Cookie} response header and browser cookie attributes. In the HTTP localhost mode the lab sets \texttt{HttpOnly} and \texttt{SameSite=Lax}, but not \texttt{Secure}. A separate test enables \texttt{Secure} under local HTTPS with a self-signed development certificate. Using \texttt{curl -k} solely for this lab bypasses certificate verification and does not demonstrate secure production TLS. Flask's test client also allows deterministic comparison of response headers without proving browser transport behavior.
+
+The Flask session is signed but not encrypted. This lab does not implement server-side session revocation. An automated local test retains an authenticated cookie, logs out the original client and tests the copied cookie in a second test client. The expected result is acceptance until expiration or signing-key change; do not disclose the cookie value. \texttt{HttpOnly} limits JavaScript access to the cookie but does not prevent an XSS payload from making authenticated requests. \texttt{SameSite=Lax} mitigates some cross-site request scenarios, not all CSRF. \texttt{Secure} limits cookie transmission to HTTPS; it does not eliminate session theft. See Flask's security guidance (\url{https://flask.palletsprojects.com/en/stable/web-security/}).
+
+\noindent\textbf{Observations:} TODO: report actual attributes for each mode, copied-cookie test outcome, browser/tool versions and redacted screenshots.
+
+\subsection{Preliminary comparison and limitations}
+TOTP relies on a shared secret and can be phished in real time; a validation window trades tolerance for acceptance of more counters. Passkeys use asymmetric credentials and origin/RP binding, but their practical security depends on correct implementation, device behavior, recovery and user verification. This lab is single-user, has no production-grade secret management, rate limiting, CSRF protection or revocable server-side sessions. Tests are restricted to local synthetic cases and should not be generalized beyond their scope.
+
+\subsection{Plan for completion}
+\begin{enumerate}
+\item Repeat all tests, record versions, timestamps, actual observations, number of trials and sanitized evidence.
+\item Analyze unexpected outcomes and perform additional tests where feasible, including a real supported authenticator.
+\item Expand the theoretical background, compare the security properties and produce a developer checklist.
+\item Evaluate the quality and limitations of sources and complete the English final report of at least 20 A4 pages; do not pad the report with unsupported content.
+\end{enumerate}
+
+\subsection{Practical sources to merge with the existing bibliography}
+\begin{enumerate}
+\item IETF. RFC 6238: TOTP: Time-Based One-Time Password Algorithm. \url{https://www.rfc-editor.org/rfc/rfc6238}.
+\item W3C. Web Authentication: An API for accessing Public Key Credentials, Level 3. \url{https://www.w3.org/TR/webauthn-3/}.
+\item PyOTP documentation. \url{https://pyauth.github.io/pyotp/}.
+\item py\_webauthn documentation: registration and authentication. \url{https://duo-labs.github.io/py_webauthn/}.
+\item Flask security considerations. \url{https://flask.palletsprojects.com/en/stable/web-security/}.
+\item Chromium. Origins that support WebAuthn. \url{https://chromium.googlesource.com/chromium/src/+/main/content/browser/webauth/origins.md}.
+\end{enumerate}
+% Integrate the above in the original bibliography with access dates and the required citation style.
+% Example (requires graphicx in the main preamble; remove % only after creating a sanitized image):
+% \begin{figure}[ht]
+% \centering\includegraphics[width=.8\linewidth]{figures/totp-results.png}
+% \caption{TOTP experiment results from the local testbed. Sensitive values redacted.}
+% \end{figure}
