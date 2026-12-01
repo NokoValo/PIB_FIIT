@@ -3,5 +3,3 @@ pyotp==2.9.0
 webauthn==2.7.0
 qrcode[pil]==8.2
 pyOpenSSL==26.4.0
-pytest==8.4.2
-playwright==1.55.0
